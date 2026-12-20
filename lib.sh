@@ -44,9 +44,17 @@ hist() {  # hist FIELD [MINUTES] [POINTS]: bucket averages, oldest first (fields
 c() { printf '\2%s\3%s\2-\3' "$(grad "$1")" "$2"; }  # c LEVEL TEXT
 h() { printf '\1%s\n' "$*"; }
 graph() { printf '\4%s\4%s\n' "$1" "$2"; }  # graph LABEL FIELD: last hour of a hist field, drawn by menu() at the menu's width
+show() {  # show TITLE CLIENT ITEMS...: replace this script's menu. @monitor names the open segment, for status.sh to highlight.
+  # display-menu returns when its menu closes; the id tells a real close from a replacement by the next frame.
+  # A real close sets @closed$$, and set -o then fails and drops the rest: a late frame cannot reopen a closed menu
+  local id=$BASHPID.$RANDOM
+  tmux set -go @closed$$ 1 \; set -gu @closed$$ \; set -g @monitor "${1%% *}" \; set -g @monitor_id $id \; \
+    display-popup -C -c "$2" \; display-menu -c "$2" -x '#{client_width}' -y S -T "#[align=centre] $1 " -- "${@:3}" \; \
+    if -F "#{==:#{@monitor_id},$id}" "set -gu @monitor ; set -g @closed$$ 1"
+}
 menu() {  # menu TITLE CLIENT < lines; -x: R would mean the active pane's edge, a too-large x clamps to the terminal's
-  # tmux adds a '>' when the bytes of a line, colours included, exceed the screen width: the trailing style hides it
-  local items=() lines l w=0 LC_ALL=C.UTF-8
+  # tmux adds a '>' when the bytes of a line, colours included, exceed the screen width: end makes it an unused list marker
+  local items=() lines l w=0 LC_ALL=C.UTF-8 end='#[list=on]#[list=left-marker]'
   mapfile -t lines
   for l in "${lines[@]}"; do
     [[ $l == $'\4'* ]] && continue
@@ -54,17 +62,17 @@ menu() {  # menu TITLE CLIENT < lines; -x: R would mean the active pane's edge, 
   done
   for l in "${lines[@]}"; do
     if [[ $l == $'\4'* ]]; then
-      l=${l#?}; l=${l%%$'\4'*}$(spark $(hist "${l##*$'\4'}" 60 $(( (w - ${#l} + 2) * 2 ))))
+      l=${l#?}; l=${l%%$'\4'*}$(spark $(hist "${l##*$'\4'}" 60 $(( (w - ${#l} + 1) * 2 ))))
     fi
     l=${l//#/##}; l=${l//$'\2-\3'/#[fg=default]}
     while [[ $l =~ $'\2'([0-9a-f]{6})$'\3' ]]; do l=${l//"${BASH_REMATCH[0]}"/#[fg=#${BASH_REMATCH[1]}]}; done
     case $l in
       '') items+=('') ;;
-      $'\1'*) items+=("-#[nodim,bold,fg=#89dceb]${l#?}#[hidden]" '' '') ;;
-      *) items+=("-#[nodim]$l#[hidden]" '' '') ;;
+      $'\1'*) items+=("-#[nodim,bold,fg=#89dceb]${l#?}$end" '' '') ;;
+      *) items+=("-#[nodim]$l$end" '' '') ;;
     esac
   done
-  tmux display-popup -C -c "$2" \; display-menu -c "$2" -x '#{client_width}' -y S -T "#[align=centre] $1 " -- "${items[@]}"
+  show "$1" "$2" "${items[@]}"
 }
 loading_frame() {  # loading_frame N TEXT: spinner in a cycling colour, then a highlight sweeping TEXT (styles only on change)
   local i=$1 t=$2 sp=(⣾ ⣽ ⣻ ⢿ ⡿ ⣟ ⣯ ⣷) pal=(89dceb 74c7ec 89b4fa b4befe cba6f7 f5c2e7 f38ba8 fab387) j d col prev= out
@@ -93,8 +101,8 @@ open_menu() {  # open_menu SEGMENT CLIENT [LIVE_SECONDS]: a "loading" menu at on
       local job=$!
       for (( i = 0; i < 10; i++ )); do [ -e "$tmp.ok" ] && break; sleep 0.03; done  # fast details need no loading menu
       while [ ! -e "$tmp.ok" ]; do
-        if [ -n "$pid" ]; then kill -0 $pid 2>/dev/null || { kill $job 2>/dev/null; rm -f "$tmp" "$tmp.ok"; return 0; }; fi
-        tmux display-popup -C -c "$2" \; display-menu -c "$2" -x '#{client_width}' -y S -T "#[align=centre] $title " -- "$(loading_frame $i "loading $1…")" '' '' 9>&- &
+        if [ -n "$pid" ]; then kill -0 $pid 2>/dev/null || { kill $job 2>/dev/null; rm -f "$tmp" "$tmp.ok"; tmux set -gu @closed$$; return 0; }; fi
+        show "$title" "$2" "$(loading_frame $i "loading $1…")" '' '' 9>&- &
         pid=$!; i=$(( i + 1 )); sleep 0.12
       done
       out=$(< "$tmp"); rm -f "$tmp" "$tmp.ok"; first=0
@@ -109,6 +117,7 @@ open_menu() {  # open_menu SEGMENT CLIENT [LIVE_SECONDS]: a "loading" menu at on
     sleep "$3"
     kill -0 $pid 2>/dev/null || break
   done
+  wait $pid; tmux set -gu @closed$$
 }
 mem_bars() {  # RAM, swap and memory-stall bars from /proc
   local t a st sf psi

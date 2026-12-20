@@ -2,7 +2,7 @@
 
 Load, memory, battery and GPU in the tmux status bar. **Click one** and a live menu opens
 with gradient bars, an hour of history as braille sparklines, and the processes behind the
-number. Click anywhere to close it. Plain bash, no plugin manager.
+number. Its segment stays lit while the menu is open; click anywhere to close it. Plain bash, no plugin manager.
 
 ![The GPU menu opened from the tmux status bar: load, VRAM, power and temperature bars, then an hour of history](img/gpu.png)
 

@@ -20,5 +20,6 @@ read -r l1 _ < /proc/loadavg
 sys=$(awk '/^MemTotal/{t=$2} /^MemAvailable/{a=$2} /^SwapTotal/{st=$2} /^SwapFree/{sf=$2}
   END{printf "mem %d %% · swap %d %%", 100*(t-a)/t, st ? 100*(st-sf)/st : 0}' /proc/meminfo)
 psi=$(awk -F'[= ]' '/^some/{if ($3 >= 1) printf " #[fg=#bf616a]psi %s %%", $3}' /proc/pressure/memory 2>/dev/null)
-printf '#[range=user|load]#[fg=#f9e2af]%s#[norange] #[range=user|mem]#[fg=#cba6f7]%s%s#[norange]#[fg=#6c7086] · ' "$l1" "$sys" "$psi"
-printf '#[range=user|batt]#[fg=%s]%s %s %%#[norange]#[fg=#6c7086] · #[range=user|gpu]#[fg=#88c0d0]GPU %s#[norange]' "$col" "$plug" "${pct:-?}" "${g:-–}"
+# tmux expands @monitor (set by lib.sh while a menu is open) at each redraw
+printf '#[range=user|load]#{?#{==:#{@monitor},load},#[bg=#45475a],}#[fg=#f9e2af]%s#[norange]#[bg=default] #[range=user|mem]#{?#{==:#{@monitor},mem},#[bg=#45475a],}#[fg=#cba6f7]%s%s#[norange]#[bg=default]#[fg=#6c7086] · ' "$l1" "$sys" "$psi"
+printf '#[range=user|batt]#{?#{==:#{@monitor},batt},#[bg=#45475a],}#[fg=%s]%s %s %%#[norange]#[bg=default]#[fg=#6c7086] · #[range=user|gpu]#{?#{==:#{@monitor},gpu},#[bg=#45475a],}#[fg=#88c0d0]GPU %s#[norange]#[bg=default]' "$col" "$plug" "${pct:-?}" "${g:-–}"
