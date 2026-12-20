@@ -82,6 +82,9 @@ What you can use in there:
 
 **To change a bundled segment**, copy it from `segments/` to your folder under the same name: yours wins.
 
+**The GPU power bar** is scaled on the limit `nvidia-smi` reports. Laptops often never reach it: put the real
+one in `tmux.conf` with `set-environment -g GPU_MAX_W 115`.
+
 **Colours** go in `~/.config/tmux-monitors.d/theme.sh`:
 
 ```sh

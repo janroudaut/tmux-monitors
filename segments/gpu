@@ -11,7 +11,7 @@ status() {
 details() {
   local name ps w u m t temp max r
   IFS=, read -r name ps w u m t temp max < <(smi name,pstate,power.draw,utilization.gpu,memory.used,memory.total,temperature.gpu,power.max_limit)
-  max=${max%.*}; [[ $max == +([0-9]) ]] || max=${GPU_MAX_W:-150}  # laptops often report no limit
+  max=${GPU_MAX_W:-${max%.*}}; [[ $max == +([0-9]) ]] || max=150  # laptops often report no limit, or one they never reach
   h "$name — $ps"
   printf 'load   %s %3s %%\n' "$(bar "$u")" "$u"
   printf 'VRAM   %s %3s %%  %s / %s MiB\n' "$(bar $(( 100 * m / t )))" $(( 100 * m / t )) "$m" "$t"
