@@ -9,7 +9,7 @@ number. Its segment stays lit while the menu is open; click anywhere to close it
 ## Install
 
 ```sh
-git clone <this repo> ~/.config/tmux-monitors
+git clone https://github.com/janroudaut/tmux-monitors.git ~/.config/tmux-monitors
 ```
 
 ```tmux
