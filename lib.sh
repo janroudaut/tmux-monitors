@@ -43,7 +43,7 @@ hist() {  # hist FIELD [MINUTES] [POINTS]: bucket averages, oldest first (fields
 }
 c() { printf '\2%s\3%s\2-\3' "$(grad "$1")" "$2"; }  # c LEVEL TEXT
 h() { printf '\1%s\n' "$*"; }
-graph() { printf '\4%s\4%s\n' "$1" "$2"; }  # graph LABEL FIELD: last hour of a hist field, drawn by menu() at the menu's width
+graph() { printf '\4%s\4%s\n' "$1" "${*:2}"; }  # graph LABEL FIELD|VALUES...: last hour of a hist field, or values, drawn by menu() at its width
 show() {  # show TITLE CLIENT ITEMS...: replace this script's menu. @monitor names the open segment, for status.sh to highlight.
   # display-menu returns when its menu closes; the id tells a real close from a replacement by the next frame.
   # A real close sets @closed$$, and set -o then fails and drops the rest: a late frame cannot reopen a closed menu
@@ -54,7 +54,7 @@ show() {  # show TITLE CLIENT ITEMS...: replace this script's menu. @monitor nam
 }
 menu() {  # menu TITLE CLIENT < lines; -x: R would mean the active pane's edge, a too-large x clamps to the terminal's
   # tmux adds a '>' when the bytes of a line, colours included, exceed the screen width: end makes it an unused list marker
-  local items=() lines l w=0 LC_ALL=C.UTF-8 end='#[list=on]#[list=left-marker]'
+  local items=() lines l w=0 p n i v pts LC_ALL=C.UTF-8 end='#[list=on]#[list=left-marker]'
   mapfile -t lines
   for l in "${lines[@]}"; do
     [[ $l == $'\4'* ]] && continue
@@ -62,7 +62,12 @@ menu() {  # menu TITLE CLIENT < lines; -x: R would mean the active pane's edge, 
   done
   for l in "${lines[@]}"; do
     if [[ $l == $'\4'* ]]; then
-      l=${l#?}; l=${l%%$'\4'*}$(spark $(hist "${l##*$'\4'}" 60 $(( (w - ${#l} + 1) * 2 ))))
+      l=${l#?}; p=${l##*$'\4'}; l=${l%%$'\4'*}; n=$(( (w - ${#l} - 1) * 2 ))
+      case $p in
+        '') ;;
+        *' '*) v=($p) pts=(); for (( i = 0; i < n; i++ )); do pts+=(${v[i * ${#v[@]} / n]}); done; l+=$(spark ${pts[@]}) ;;
+        *) l+=$(spark $(hist $p 60 $n)) ;;
+      esac
     fi
     l=${l//#/##}; l=${l//$'\2-\3'/#[fg=default]}
     while [[ $l =~ $'\2'([0-9a-f]{6})$'\3' ]]; do l=${l//"${BASH_REMATCH[0]}"/#[fg=#${BASH_REMATCH[1]}]}; done
