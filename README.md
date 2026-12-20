@@ -4,7 +4,25 @@ Load, memory, battery and GPU in the tmux status bar. **Click one** and a live m
 with gradient bars, an hour of history as braille sparklines, and the processes behind the
 number. Click anywhere to close it. Plain bash, no plugin manager.
 
-![The GPU menu opened from the tmux status bar: load, VRAM, power and temperature bars, then an hour of history](screenshot.png)
+![The GPU menu opened from the tmux status bar: load, VRAM, power and temperature bars, then an hour of history](img/gpu.png)
+
+Four segments, four menus. Load, memory and GPU refresh every 2 seconds while open.
+
+**Load**: 1, 5 and 15 minutes against the number of cores, the last hour, the top CPU processes.
+
+![The load menu](img/load.png)
+
+**Memory**: RAM, swap, time stalled waiting for memory, the last hour, the top memory and swap users.
+
+![The memory menu](img/mem.png)
+
+**Battery**: charge, state, and the time left when unplugged.
+
+![The battery menu](img/batt.png)
+
+**GPU** (first picture): load, VRAM, power, temperature, why it is throttled, the last hour.
+
+## Install
 
 ```sh
 git clone <this repo> ~/.config/tmux-monitors
