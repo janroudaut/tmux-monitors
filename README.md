@@ -33,9 +33,6 @@ Needs tmux 3.4 or later with the mouse on, a true-colour terminal, and `nvidia-s
 The battery is read through Windows for now, so it only shows under WSL.
 If `nvidia-smi` reports no power limit, the bar assumes 150 W: `set-environment -g GPU_MAX_W 115` in `tmux.conf` changes it.
 
-A stray `>` at the end of some lines means the terminal is too narrow: tmux counts colour codes
-in the width of a menu line. 230 columns is enough, 170 is not.
-
 | File | What |
 |---|---|
 | `status.sh` | the bar; also records one line of history per refresh |

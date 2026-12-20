@@ -6,11 +6,11 @@ details() {
 case $1 in
   load)
     h "Load — $(nproc) cores, $(uptime -p)"; load_bars
-    printf '1 h    %s  (2.5 min per column)\n' "$(spark $(hist 1))"; echo
+    graph '1 h    ' 1; echo
     h "Top CPU (now, % of one core)"; top_cpu 10 ;;
   mem)
     h "Memory"; mem_bars
-    printf 'RAM 1h %s\nswap1h %s\n' "$(spark $(hist 2))" "$(spark $(hist 3))"; echo
+    graph 'RAM 1h ' 2; graph 'swap1h ' 3; echo
     h "Top memory"; top_rss 8; echo
     h "Top swap"
     for f in /proc/[0-9]*/status; do awk '/^Name/{n=$2} /^VmSwap/{if($2>0) printf "%8.0fM %s\n",$2/1024,n}' "$f" 2>/dev/null; done | sort -rn | head -5 ;;
@@ -32,7 +32,7 @@ case $1 in
     r=$(nvidia-smi -q -d PERFORMANCE 2>/dev/null | awk -F' *: *' '$2=="Active"{gsub(/^ +/,"",$1); printf "%s%s", s, $1; s=", "}')
     echo "throttled ${r:-no}"
     echo; h "Last hour"
-    printf 'load   %s\nVRAM   %s\npower  %s\n' "$(spark $(hist 4))" "$(spark $(hist 5))" "$(spark $(hist 6))" ;;
+    graph 'load   ' 4; graph 'VRAM   ' 5; graph 'power  ' 6 ;;
 esac
 }
 case $1 in

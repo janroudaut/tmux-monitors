@@ -1,5 +1,6 @@
 # Helpers shared by status.sh and popup.sh: bars, sparklines, menus.
 # tmux jobs may start with a bare PATH: the WSL tools are added explicitly (no-ops elsewhere).
+shopt -s extglob
 PATH=$PATH:/usr/lib/wsl/lib:/mnt/c/WINDOWS/System32/WindowsPowerShell/v1.0
 # Colours travel as \2rrggbb\3 … \2-\3 markers, turned into tmux styles by menu() after '#' is escaped.
 grad() {  # 0-100 → hex on green → yellow → red
@@ -18,41 +19,52 @@ bar() {  # bar PCT [WIDTH] [LEVEL]: btop-like gradient in 3 bands (tmux counts s
   printf '%s\2-\3' "$out"
 }
 spark() {  # spark V... (integers): braille sparkline as in btop, 2 values per char, 4 levels, 3 colour bands
-  local -a v=("$@") L=(0 64 68 70 71) R=(0 128 160 176 184)
-  local top=1 x i a b hi col prev= out=
+  local -a v=("$@") L=(0 64 68 70 71) R=(0 128 160 176 184) C=($(grad 10) $(grad 50) $(grad 90))
+  local top=1 x i a b hi col prev= out= ch
   for x in "${v[@]}"; do (( x > top )) && top=$x; done
   (( ${#v[@]} % 2 )) && v+=(0)
   for (( i = 0; i < ${#v[@]}; i += 2 )); do
     a=$(( v[i] ? 1 + (v[i] * 4 / (top + 1)) : 0 )); b=$(( v[i + 1] ? 1 + (v[i + 1] * 4 / (top + 1)) : 0 ))
     hi=$(( v[i] > v[i + 1] ? v[i] : v[i + 1] ))
-    if (( hi )); then col=$(grad $(( hi * 100 / top / 34 * 40 + 10 ))); else col=585b70; fi
+    if (( hi )); then x=$(( hi * 100 / top / 34 )); col=${C[x]}; else col=585b70; fi
     [[ $col != "$prev" ]] && out+=$'\2'$col$'\3' && prev=$col
     x=$(( L[a] + R[b] ))  # U+2800+x as raw UTF-8: printf \u needs a UTF-8 locale, tmux jobs may have none
-    out+=$(printf "\\xe2\\x$(printf %x $(( 0xa0 + x / 64 )))\\x$(printf %x $(( 0x80 + x % 64 )))")
+    printf -v ch '\\xe2\\x%x\\x%x' $(( 0xa0 + x / 64 )) $(( 0x80 + x % 64 )); printf -v ch "$ch"; out+=$ch
   done
   printf '%s\2-\3' "$out"
 }
 HIST=/tmp/tmux-hist.$UID  # one line per status refresh: epoch then the integer samples
 hist_add() { echo "$(date +%s) $*" >> $HIST; (( RANDOM % 20 )) || { tail -n 2000 $HIST > $HIST.tmp && mv $HIST.tmp $HIST; }; }
-hist() {  # hist FIELD [MINUTES] [POINTS]: bucket averages, oldest first (fields count from 1 after the epoch)
+hist() {  # hist FIELD [MINUTES] [POINTS]: bucket averages, oldest first (fields count from 1 after the epoch);
+  # an empty bucket repeats the one before it, once: narrow buckets may fall between two samples
   awk -v f=$(( $1 + 1 )) -v span=$(( ${2:-60} * 60 )) -v n=${3:-24} -v now=$(date +%s) '
     { k = int((now - $1) * n / span); if (k >= 0 && k < n) { s[k] += $f; c[k]++ } }
-    END { for (k = n - 1; k >= 0; k--) printf "%d ", c[k] ? s[k] / c[k] : 0 }' $HIST 2>/dev/null
+    END { for (k = n - 1; k >= 0; k--) { j = !c[k] && c[k + 1] ? k + 1 : k; printf "%d ", c[j] ? s[j] / c[j] : 0 } }' $HIST 2>/dev/null
 }
 c() { printf '\2%s\3%s\2-\3' "$(grad "$1")" "$2"; }  # c LEVEL TEXT
 h() { printf '\1%s\n' "$*"; }
+graph() { printf '\4%s\4%s\n' "$1" "$2"; }  # graph LABEL FIELD: last hour of a hist field, drawn by menu() at the menu's width
 menu() {  # menu TITLE CLIENT < lines; -x: R would mean the active pane's edge, a too-large x clamps to the terminal's
-  local items=() l
-  while IFS= read -r l; do
+  # tmux adds a '>' when the bytes of a line, colours included, exceed the screen width: the trailing style hides it
+  local items=() lines l w=0 LC_ALL=C.UTF-8
+  mapfile -t lines
+  for l in "${lines[@]}"; do
+    [[ $l == $'\4'* ]] && continue
+    l=${l//$'\2'+([^$'\3'])$'\3'/}; l=${l#$'\1'}; (( ${#l} > w )) && w=${#l}
+  done
+  for l in "${lines[@]}"; do
+    if [[ $l == $'\4'* ]]; then
+      l=${l#?}; l=${l%%$'\4'*}$(spark $(hist "${l##*$'\4'}" 60 $(( (w - ${#l} + 2) * 2 ))))
+    fi
     l=${l//#/##}; l=${l//$'\2-\3'/#[fg=default]}
     while [[ $l =~ $'\2'([0-9a-f]{6})$'\3' ]]; do l=${l//"${BASH_REMATCH[0]}"/#[fg=#${BASH_REMATCH[1]}]}; done
     case $l in
       '') items+=('') ;;
-      $'\1'*) items+=("-#[nodim,bold,fg=#89dceb]${l#?}" '' '') ;;
-      *) items+=("-#[nodim]$l" '' '') ;;
+      $'\1'*) items+=("-#[nodim,bold,fg=#89dceb]${l#?}#[hidden]" '' '') ;;
+      *) items+=("-#[nodim]$l#[hidden]" '' '') ;;
     esac
   done
-  tmux display-menu -c "$2" -x '#{client_width}' -y S -T "#[align=centre] $1 " -- "${items[@]}"
+  tmux display-popup -C -c "$2" \; display-menu -c "$2" -x '#{client_width}' -y S -T "#[align=centre] $1 " -- "${items[@]}"
 }
 loading_frame() {  # loading_frame N TEXT: spinner in a cycling colour, then a highlight sweeping TEXT (styles only on change)
   local i=$1 t=$2 sp=(⣾ ⣽ ⣻ ⢿ ⡿ ⣟ ⣯ ⣷) pal=(89dceb 74c7ec 89b4fa b4befe cba6f7 f5c2e7 f38ba8 fab387) j d col prev= out
@@ -67,7 +79,7 @@ loading_frame() {  # loading_frame N TEXT: spinner in a cycling colour, then a h
 }
 open_menu() {  # open_menu SEGMENT CLIENT [LIVE_SECONDS]: a "loading" menu at once, replaced by details() when ready;
   # live menus redraw until closed. display-menu blocks while its menu is open, so a dead pid means the user closed it;
-  # it is a no-op while another menu shows, hence display-popup -C (closes any overlay) first. The lock drops repeated clicks while loading.
+  # it is a no-op while another menu shows, hence display-popup -C (closes any overlay), in the same tmux call or it flickers. The lock drops repeated clicks while loading.
   exec 9>/tmp/tmux-menu.$UID.lock
   flock -n 9 || return 0
   local title=$1 pid= out
@@ -79,9 +91,10 @@ open_menu() {  # open_menu SEGMENT CLIENT [LIVE_SECONDS]: a "loading" menu at on
     if (( first )); then  # animate a loading menu until details() is done; closing it cancels
       ( details "$1" 2>/dev/null > "$tmp"; echo done > "$tmp.ok" ) 9>&- &
       local job=$!
+      for (( i = 0; i < 10; i++ )); do [ -e "$tmp.ok" ] && break; sleep 0.03; done  # fast details need no loading menu
       while [ ! -e "$tmp.ok" ]; do
-        if [ -n "$pid" ]; then kill -0 $pid 2>/dev/null || { kill $job 2>/dev/null; rm -f "$tmp" "$tmp.ok"; return 0; }; tmux display-popup -C -c "$2"; fi
-        tmux display-menu -c "$2" -x '#{client_width}' -y S -T "#[align=centre] $title " -- "$(loading_frame $i "loading $1…")" '' '' 9>&- &
+        if [ -n "$pid" ]; then kill -0 $pid 2>/dev/null || { kill $job 2>/dev/null; rm -f "$tmp" "$tmp.ok"; return 0; }; fi
+        tmux display-popup -C -c "$2" \; display-menu -c "$2" -x '#{client_width}' -y S -T "#[align=centre] $title " -- "$(loading_frame $i "loading $1…")" '' '' 9>&- &
         pid=$!; i=$(( i + 1 )); sleep 0.12
       done
       out=$(< "$tmp"); rm -f "$tmp" "$tmp.ok"; first=0
@@ -90,7 +103,6 @@ open_menu() {  # open_menu SEGMENT CLIENT [LIVE_SECONDS]: a "loading" menu at on
     fi
     [ -n "$pid" ] && ! kill -0 $pid 2>/dev/null && break
     exec 9>&-
-    tmux display-popup -C -c "$2"
     menu "$title" "$2" <<< "$out" &
     pid=$!
     [ -n "$3" ] || break
