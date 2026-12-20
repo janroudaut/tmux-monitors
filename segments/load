@@ -1,0 +1,17 @@
+# Load average, against the number of cores
+COLOR='#f9e2af' LIVE=2
+status() { local l; read -r l _ < /proc/loadavg; hist_add load "$(( 10#${l/./} ))"; echo "$l"; }
+load_bars() {
+  local n=$(nproc) l i=0 lbl=(1 5 15)
+  for l in $(cut -d' ' -f1-3 /proc/loadavg); do
+    printf '%2s min %s %5s\n' "${lbl[i++]}" "$(bar $(awk -v l=$l -v n=$n 'BEGIN{printf "%d", 100*l/n}'))" "$l"
+  done
+}
+top_cpu() {  # instantaneous, coloured by % of one core
+  top -bn2 -d0.5 -o %CPU -w 100 | awk '/^ *PID/{n++} n==2 && !/PID/{print $9, $1, $12}' | head -${1:-8} |
+    while read -r p pid cmd; do printf '%s %7s  %s\n' "$(c "${p%.*}" "$(printf '%6s %%' "$p")")" "$pid" "$cmd"; done
+}
+details() {
+  h "Load — $(nproc) cores, $(uptime -p)"; load_bars; graph '1 h    ' load; echo
+  h "Top CPU (now, % of one core)"; top_cpu 10
+}

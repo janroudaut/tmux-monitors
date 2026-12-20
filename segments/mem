@@ -1,0 +1,27 @@
+# Memory and swap; shows the stall time (PSI) when the machine waits for memory
+COLOR='#cba6f7' LIVE=2
+status() {
+  local m s
+  read -r m s < <(awk '/^MemTotal/{t=$2} /^MemAvailable/{a=$2} /^SwapTotal/{st=$2} /^SwapFree/{sf=$2} END{printf "%d %d", 100*(t-a)/t, st ? 100*(st-sf)/st : 0}' /proc/meminfo)
+  hist_add mem "$m"; hist_add swap "$s"
+  echo "mem $m % · swap $s %$(awk -F'[= ]' '/^some/{if ($3 >= 1) printf " #[fg=#f38ba8]psi %s %%", $3}' /proc/pressure/memory 2>/dev/null)"
+}
+mem_bars() {  # RAM, swap and memory-stall bars from /proc
+  local t a st sf psi
+  read -r t a st sf < <(awk '/^MemTotal/{t=$2} /^MemAvailable/{a=$2} /^SwapTotal/{st=$2} /^SwapFree/{sf=$2} END{print t, a, st, sf}' /proc/meminfo)
+  psi=$(awk -F'[= ]' '/^some/{print $3}' /proc/pressure/memory)
+  printf 'RAM   %s %3d %%  %s / %s\n' "$(bar $(( 100 * (t - a) / t )))" $(( 100 * (t - a) / t )) "$(numfmt --to=iec $(( (t - a) * 1024 )))" "$(numfmt --to=iec $(( t * 1024 )))"
+  (( st )) && printf 'swap  %s %3d %%  %s / %s\n' "$(bar $(( 100 * (st - sf) / st )))" $(( 100 * (st - sf) / st )) "$(numfmt --to=iec $(( (st - sf) * 1024 )))" "$(numfmt --to=iec $(( st * 1024 )))"
+  printf 'stall %s %s %%  (time stalled waiting for memory, 10 s)\n' "$(bar $(( ${psi%.*} * 5 )))" "$psi"
+}
+top_rss() {
+  local t=$(awk '/^MemTotal/{print $2}' /proc/meminfo)
+  ps -eo rss=,pid=,comm= --sort=-rss | head -${1:-8} |
+    while read -r r pid cmd; do printf '%s %7s  %s\n' "$(c $(( 500 * r / t )) "$(printf '%7s' "$(numfmt --to=iec $(( r * 1024 )))")")" "$pid" "$cmd"; done
+}
+details() {
+  h "Memory"; mem_bars; graph 'RAM 1h ' mem; graph 'swap1h ' swap; echo
+  h "Top memory"; top_rss 8; echo
+  h "Top swap"
+  for f in /proc/[0-9]*/status; do awk '/^Name/{n=$2} /^VmSwap/{if($2>0) printf "%8.0fM %s\n",$2/1024,n}' "$f" 2>/dev/null; done | sort -rn | head -5
+}

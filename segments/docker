@@ -1,0 +1,20 @@
+# Running containers; turns red when one is unhealthy or keeps restarting
+COLOR='#89dceb' LIVE=2
+status() {
+  local ps up bad col=
+  ps=$(docker ps -a --format '{{.State}} {{.Status}}' 2>/dev/null) && [ -n "$ps" ] || return
+  up=$(grep -c '^running' <<< "$ps"); bad=$(grep -c -e unhealthy -e '^restarting' <<< "$ps")
+  (( bad )) && col='#[fg=#f38ba8]'
+  echo "$col🐳 $up"
+}
+details() {
+  local n s m p u
+  h "Containers"
+  docker ps -a --filter status=running --filter status=restarting --format '{{.Names}}|{{.Status}}' | sort | while IFS='|' read -r n s; do
+    case $s in *unhealthy*|Restarting*) m=$'\2f38ba8\3✗\2-\3' ;; *) m=$'\2a6e3a1\3✓\2-\3' ;; esac
+    printf '%s %-34s %s\n' "$m" "${n:0:34}" "$s"
+  done
+  echo; h "Top CPU and memory"
+  docker stats --no-stream --format '{{.CPUPerc}}|{{.MemUsage}}|{{.Name}}' | sort -rn | head -8 |
+    while IFS='|' read -r p u n; do printf '%s %7s %9s  %s\n' "$(bar $(( ${p%.*} / $(nproc) )) 10)" "$p" "${u%% /*}" "${n:0:34}"; done
+}

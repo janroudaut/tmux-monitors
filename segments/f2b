@@ -1,0 +1,15 @@
+# Addresses banned by fail2ban, all jails (needs root)
+COLOR='#fab387'
+jails() { fail2ban-client status 2>/dev/null | sed -n 's/.*Jail list:[[:space:]]*//p' | tr -d ,; }
+field() { awk -F'\t' -v k="$2" '$0 ~ k {print $2}' <<< "$1"; }
+status() {
+  local j n=0 list
+  list=$(jails); [ -n "$list" ] || return
+  for j in $list; do n=$(( n + $(field "$(fail2ban-client status "$j")" 'Currently banned') )); done
+  echo "⛔ $n"
+}
+details() {
+  local j s
+  h "fail2ban"; printf '%-20s %7s %7s %7s\n' jail banned total failed
+  for j in $(jails); do s=$(fail2ban-client status "$j"); printf '%-20s %7s %7s %7s\n' "$j" "$(field "$s" 'Currently banned')" "$(field "$s" 'Total banned')" "$(field "$s" 'Currently failed')"; done
+}

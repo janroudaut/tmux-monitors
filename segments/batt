@@ -1,0 +1,33 @@
+# Battery: /sys on Linux, Windows' own reading under WSL (slow, so the bar caches it for 60 s)
+COLOR='#a3be8c'
+battery() {  # prints: percent, on battery|plugged in|full|charging, minutes left (or nothing)
+  local b n p left
+  for b in "${POWER_SUPPLY:-/sys/class/power_supply}"/BAT*; do
+    [ -f "$b/capacity" ] || continue
+    for n in energy_now:power_now charge_now:current_now; do
+      p=$(cat "$b/${n#*:}" 2>/dev/null); (( p > 0 )) && left=$(( $(< "$b/${n%:*}") * 60 / p )) && break
+    done
+    case $(< "$b/status") in Discharging) n='on battery' ;; Charging) n=charging left= ;; Full) n=full left= ;; *) n='plugged in' left= ;; esac
+    echo "$(< "$b/capacity"),$n,$left"; return
+  done
+  command -v powershell.exe >/dev/null || return
+  IFS=, read -r p n left < <(powershell.exe -NoProfile -Command '$b=Get-CimInstance Win32_Battery; "$($b.EstimatedChargeRemaining),$($b.BatteryStatus),$($b.EstimatedRunTime)"' </dev/null 2>/dev/null | tr -d '\r')
+  [ -n "$p" ] || return
+  case $n in 1) n='on battery' ;; 3) n=full ;; 6) n=charging ;; *) n='plugged in' ;; esac
+  (( left < 71582788 )) || left=   # Windows' "unknown"
+  echo "$p,$n,$left"
+}
+status() {
+  local f=$CACHE/batt p n _ col=
+  [ -n "$(find "$f" -newermt '-60 seconds' 2>/dev/null)" ] || { battery > "$f.$$"; mv "$f.$$" "$f"; }
+  IFS=, read -r p n _ < "$f"; [ -n "$p" ] || return
+  (( p < 35 )) && col='#[fg=#ebcb8b]'; (( p < 25 )) && col='#[fg=#bf616a]'
+  [ "$n" = 'on battery' ] && n=🔋 || n=⚡
+  echo "$col$n $p %"
+}
+details() {
+  local p n left
+  IFS=, read -r p n left < <(battery)
+  h "Battery"; printf 'charge %s %3s %%\n' "$(bar "$p" 12 $(( 100 - p )))" "$p"; echo "state  $n"
+  [ -n "$left" ] && echo "left   $(( left / 60 )) h $(( left % 60 )) min"
+}

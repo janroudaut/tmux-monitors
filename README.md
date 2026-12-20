@@ -1,43 +1,106 @@
 # tmux-monitors
 
-Load, memory, battery and GPU in the tmux status bar. **Click one** and a live menu opens
+Load, memory, disks, battery, GPU, containers… in the tmux status bar. **Click one** and a live menu opens
 with gradient bars, an hour of history as braille sparklines, and the processes behind the
 number. Its segment stays lit while the menu is open; click anywhere to close it. Plain bash, no plugin manager.
 
 ![The GPU menu opened from the tmux status bar: load, VRAM, power and temperature bars, then an hour of history](img/gpu.png)
 
-Four segments, four menus. Load, memory and GPU refresh every 2 seconds while open.
-
-**Load**: 1, 5 and 15 minutes against the number of cores, the last hour, the top CPU processes.
-
-![The load menu](img/load.png)
-
-**Memory**: RAM, swap, time stalled waiting for memory, the last hour, the top memory and swap users.
-
-![The memory menu](img/mem.png)
-
-**Battery**: charge, state, and the time left when unplugged.
-
-![The battery menu](img/batt.png)
-
-**GPU** (first picture): load, VRAM, power, temperature, why it is throttled, the last hour.
-
 ## Install
 
 ```sh
 git clone <this repo> ~/.config/tmux-monitors
-echo 'source-file ~/.config/tmux-monitors/tmux-monitors.conf' >> ~/.tmux.conf
 ```
 
-Needs tmux 3.4 or later with the mouse on, a true-colour terminal, and `nvidia-smi` for the GPU part.
-The battery is read through Windows for now, so it only shows under WSL.
-If `nvidia-smi` reports no power limit, the bar assumes 150 W: `set-environment -g GPU_MAX_W 115` in `tmux.conf` changes it.
+```tmux
+# ~/.tmux.conf
+set -g @monitors "load mem batt gpu"     # yours, in your order
+source-file ~/.config/tmux-monitors/tmux-monitors.conf
+```
+
+Needs Linux or WSL, tmux 3.4 or later (tested on 3.5a) and a true-colour terminal. The `.conf` is short:
+it turns the mouse on and sets `status-right`. If you already have one, put this where you like in it:
+
+```tmux
+#('#{@monitors_dir}/status.sh' #{@monitors})
+```
+
+## Segments
+
+| Name | In the bar | In the menu |
+|---|---|---|
+| `load` | 1 min load | 1, 5 and 15 min against the cores, last hour, top CPU |
+| `mem` | memory, swap, stall time when there is some | last hour, top memory and swap users |
+| `disk` | the fullest disk | all of them |
+| `batt` | charge | state, time left |
+| `gpu` | power, load, VRAM (NVIDIA) | temperature, throttling, last hour |
+| `docker` | running containers, red if one is ill | status of each, top CPU and memory |
+| `f2b` | banned addresses (root only) | per jail |
+| `units` | failed systemd units | which ones |
+| `reboot` | a reboot is pending (Debian, Ubuntu) | why |
+
+**A segment with nothing to say hides itself**: no GPU, no battery, no failed unit, nothing in the
+bar. So the same list works on a laptop and on a server.
+
+![The load menu](img/load.png)
+
+![The memory menu](img/mem.png)
+
+![The battery menu](img/batt.png)
+
+## Make it yours
+
+Your files live in `~/.config/tmux-monitors.d/`, so `git pull` never touches them.
+
+**A new segment is one file** with two functions: `status` prints the bar text, `details` prints the
+menu. This one is complete; save it as `~/.config/tmux-monitors.d/net`, then add `net` to `@monitors`:
+
+```sh
+COLOR='#94e2d5' LIVE=2     # LIVE: refresh the open menu every 2 s; leave it out for a still one
+status() { local n; n=$(ss -Htn state established | wc -l); hist_add net "$n"; echo "net $n"; }
+details() {
+  h "Connections, last hour"; graph '' net; echo
+  h "Busiest ports"; ss -Htn state established | awk '{sub(/.*:/, "", $4); print $4}' | sort | uniq -c | sort -rn | head -5
+}
+```
+
+See it without leaving your terminal, errors included:
+
+```sh
+~/.config/tmux-monitors/preview net
+```
+
+What you can use in there:
+
+| Helper | Draws |
+|---|---|
+| `h TEXT` | a title; an empty line draws a separator |
+| `bar PERCENT [WIDTH]` | `■■■■■·······`, green to red |
+| `c PERCENT TEXT` | text coloured by level |
+| `hist_add KEY INTEGER` | nothing: keeps one sample, call it from `status` |
+| `graph LABEL KEY` | the last hour of that key, at the menu's full width |
+
+**To change a bundled segment**, copy it from `segments/` to your folder under the same name: yours wins.
+
+**Colours** go in `~/.config/tmux-monitors.d/theme.sh`:
+
+```sh
+COLORS[gpu]='#ff79c6' LIT='#44475a' SEP=' '     # one segment, the open one, between segments
+LOW=(80 250 123) MID=(241 250 140) HIGH=(255 85 85)     # the gradient, in RGB
+```
+
+Segment names: letters, digits, `-` and `_`, 11 characters at most (a tmux limit). Your files are
+bash, run by your tmux: read before you copy someone else's.
+
+## Files
 
 | File | What |
 |---|---|
-| `status.sh` | the bar; also records one line of history per refresh |
+| `status.sh` | the bar |
 | `popup.sh` | the menu behind each segment |
-| `lib.sh` | gradients, bars, sparklines, loading animation, menus |
+| `preview` | both, in your terminal |
+| `lib.sh` | settings, gradients, bars, sparklines, loading animation, menus |
+| `segments/` | one file per segment |
 
 ## License
 

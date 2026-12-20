@@ -1,0 +1,23 @@
+# NVIDIA GPU: power, load and VRAM (nvidia-smi); hidden without one
+COLOR='#88c0d0' LIVE=2
+smi() { nvidia-smi --query-gpu="$1" --format=csv,noheader,nounits 2>/dev/null | head -1 | sed 's/, */,/g'; }
+status() {
+  local w u m t v blocks=(▁ ▂ ▃ ▄ ▅ ▆ ▇ █)
+  IFS=, read -r w u m t < <(smi power.draw,utilization.gpu,memory.used,memory.total)
+  [[ $t == +([0-9]) ]] || return
+  v=$(( 100 * m / t )); hist_add gpu "$u"; hist_add vram "$v"; hist_add watts "${w%.*}"
+  echo "GPU ${w%.*} W $u % · vram #[fg=#$(grad $v)]${blocks[v * 8 / 101]}#[fg=$COLOR] $v %"
+}
+details() {
+  local name ps w u m t temp max r
+  IFS=, read -r name ps w u m t temp max < <(smi name,pstate,power.draw,utilization.gpu,memory.used,memory.total,temperature.gpu,power.max_limit)
+  max=${max%.*}; [[ $max == +([0-9]) ]] || max=${GPU_MAX_W:-150}  # laptops often report no limit
+  h "$name — $ps"
+  printf 'load   %s %3s %%\n' "$(bar "$u")" "$u"
+  printf 'VRAM   %s %3s %%  %s / %s MiB\n' "$(bar $(( 100 * m / t )))" $(( 100 * m / t )) "$m" "$t"
+  printf 'power  %s %5s W  (%s W max)\n' "$(bar $(( ${w%.*} * 100 / max )))" "$w" "$max"
+  printf 'temp   %s %5s °C\n' "$(bar $(( (${temp%.*} - 30) * 100 / 57 )))" "$temp"
+  r=$(nvidia-smi -q -d PERFORMANCE 2>/dev/null | awk -F' *: *' '$2=="Active"{gsub(/^ +/,"",$1); printf "%s%s", s, $1; s=", "}')
+  echo "throttled ${r:-no}"; echo
+  h "Last hour"; graph 'load   ' gpu; graph 'VRAM   ' vram; graph 'power  ' watts
+}

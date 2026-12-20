@@ -1,0 +1,21 @@
+#!/bin/bash
+# preview SEGMENT...: print a segment's bar text and menu in this terminal, errors included. For writing your own.
+. "$(dirname "$0")/lib.sh"
+show() { shift 2; for l; do [ -n "$l" ] && ansi "$l"; done; }
+ansi() {
+  local s=${1#-} e=$'\e'
+  while [[ $s =~ \#\[([^]]*)\] ]]; do
+    case ${BASH_REMATCH[1]} in
+      *fg=\#*) x=${BASH_REMATCH[1]##*fg=#}; e="$(printf '\e[38;2;%d;%d;%dm' 0x${x:0:2} 0x${x:2:2} 0x${x:4:2})" ;;
+      fg=default) e=$'\e[39m' ;;
+      *) e= ;;
+    esac
+    s=${s/"${BASH_REMATCH[0]}"/$e}
+  done
+  printf '%s\e[0m\n' "${s//\#\#/#}"
+}
+for n; do (
+  load_segment "$n" || { echo "no segment named $n" >&2; exit 1; }
+  t=$(status); [ -n "$t" ] || { echo "$n: nothing to show here, the bar hides it"; exit; }
+  ansi "bar: #[fg=$COLOR]$t"; details | menu "$n" -; echo
+) done

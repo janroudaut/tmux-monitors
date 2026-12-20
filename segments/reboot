@@ -1,0 +1,7 @@
+# Debian and Ubuntu: an update is waiting for a reboot; hidden otherwise
+COLOR='#f38ba8'
+status() { [ -f /var/run/reboot-required ] && echo '#[bold]⟳ reboot#[nobold]'; }
+details() {
+  h "Reboot required by"; sort -u /var/run/reboot-required.pkgs 2>/dev/null; echo
+  h "Kernel"; echo "running   $(uname -r)"; echo "installed $(ls -t /boot/vmlinuz-* | head -1 | sed 's|.*vmlinuz-||')"
+}

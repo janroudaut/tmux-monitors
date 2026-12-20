@@ -1,0 +1,17 @@
+# Fullest disk in the bar, all of them in the menu
+COLOR='#a6e3a1'
+disks() {  # percent used size target, fullest first; read-only mounts skipped, one line per disk even when mounted twice (WSL)
+  df -x tmpfs -x devtmpfs -x overlay -x rootfs -x efivarfs "$@" --output=pcent,used,size,target 2>/dev/null |
+    tail -n +2 | awk '{print length($4), $0}' | sort -n | cut -d' ' -f2- | awk 'NR == FNR { if ($4 ~ /^ro(,|$)/) ro[$2]; next } !($4 in ro) && !seen[$2, $3]++' /proc/mounts - | sort -rn
+}
+status() {
+  local p _ t col=
+  read -r p _ _ t < <(disks | head -1); p=${p%\%}; [ -n "$p" ] || return
+  (( p >= 80 )) && col='#[fg=#f9e2af]'; (( p >= 90 )) && col='#[fg=#f38ba8]'
+  [ "$t" = / ] || t=${t##*/}
+  echo "$col$t $p %"
+}
+details() {
+  h "Disks"
+  disks -h | while read -r p u s t; do printf '%s %4s %%  %5s / %-5s %s\n' "$(bar "${p%\%}")" "${p%\%}" "$u" "$s" "$t"; done
+}

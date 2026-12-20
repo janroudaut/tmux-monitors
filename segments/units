@@ -1,0 +1,4 @@
+# Failed systemd units; hidden when all is well
+COLOR='#f38ba8'
+status() { local n; n=$(systemctl --failed --no-legend --plain 2>/dev/null | grep -c .); (( n )) && echo "✗ $n unit(s)"; }
+details() { h "Failed units"; systemctl --failed --no-legend --plain | cut -c1-80; }
